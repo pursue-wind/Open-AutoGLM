@@ -6,7 +6,7 @@ Usage:
     python main.py [OPTIONS]
 
 Environment Variables:
-    PHONE_AGENT_BASE_URL: Model API base URL (default: http://localhost:8000/v1)
+    PHONE_AGENT_BASE_URL: Model API base URL (default: http://10.10.220.19:31996/v1)
     PHONE_AGENT_MODEL: Model name (default: autoglm-phone-9b)
     PHONE_AGENT_MAX_STEPS: Maximum steps per task (default: 100)
     PHONE_AGENT_DEVICE_ID: ADB device ID for multi-device setups
@@ -265,7 +265,7 @@ Examples:
     python main.py
 
     # Specify model endpoint
-    python main.py --base-url http://localhost:8000/v1
+    python main.py --base-url http://10.10.220.19:31996/v1
 
     # Run with specific device
     python main.py --device-id emulator-5554
@@ -288,7 +288,7 @@ Examples:
     parser.add_argument(
         "--base-url",
         type=str,
-        default=os.getenv("PHONE_AGENT_BASE_URL", "http://localhost:8000/v1"),
+        default=os.getenv("PHONE_AGENT_BASE_URL", "http://10.10.220.19:31996/v1"),
         help="Model API base URL",
     )
 

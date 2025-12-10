@@ -3,6 +3,7 @@
 import base64
 import os
 import subprocess
+import tempfile
 import uuid
 from dataclasses import dataclass
 from io import BytesIO
@@ -36,7 +37,9 @@ def get_screenshot(device_id: str | None = None, timeout: int = 10) -> Screensho
         If the screenshot fails (e.g., on sensitive screens like payment pages),
         a black fallback image is returned with is_sensitive=True.
     """
-    temp_path = f"/tmp/screenshot_{uuid.uuid4()}.png"
+    # Use cross-platform temporary file path
+    temp_dir = tempfile.gettempdir()
+    temp_path = os.path.join(temp_dir, f"screenshot_{uuid.uuid4()}.png")
     adb_prefix = _get_adb_prefix(device_id)
 
     try:
@@ -50,18 +53,28 @@ def get_screenshot(device_id: str | None = None, timeout: int = 10) -> Screensho
 
         # Check for screenshot failure (sensitive screen)
         output = result.stdout + result.stderr
+        if result.returncode != 0:
+            print(f"❌ Screenshot command failed (returncode={result.returncode}): {output}")
+            return _create_fallback_screenshot(is_sensitive=True)
         if "Status: -1" in output or "Failed" in output:
+            print(f"❌ Screenshot failed (sensitive screen): {output}")
             return _create_fallback_screenshot(is_sensitive=True)
 
         # Pull screenshot to local temp path
-        subprocess.run(
+        pull_result = subprocess.run(
             adb_prefix + ["pull", "/sdcard/tmp.png", temp_path],
             capture_output=True,
             text=True,
             timeout=5,
         )
 
+        if pull_result.returncode != 0:
+            print(f"❌ Failed to pull screenshot (returncode={pull_result.returncode}): {pull_result.stdout} {pull_result.stderr}")
+            print(f"   Attempted path: {temp_path}")
+            return _create_fallback_screenshot(is_sensitive=False)
+
         if not os.path.exists(temp_path):
+            print(f"❌ Screenshot file not found after pull: {temp_path}")
             return _create_fallback_screenshot(is_sensitive=False)
 
         # Read and encode image
@@ -80,7 +93,10 @@ def get_screenshot(device_id: str | None = None, timeout: int = 10) -> Screensho
         )
 
     except Exception as e:
-        print(f"Screenshot error: {e}")
+        print(f"❌ Screenshot error: {e}")
+        import traceback
+        if os.getenv("DEBUG"):
+            traceback.print_exc()
         return _create_fallback_screenshot(is_sensitive=False)
 
 

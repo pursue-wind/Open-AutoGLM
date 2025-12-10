@@ -17,7 +17,7 @@ def main():
 
     # 配置模型
     model_config = ModelConfig(
-        base_url="http://localhost:8000/v1",
+        base_url="http://10.10.220.19:31996/v1",
         model_name="autoglm-phone-9b",
         temperature=0.1,
     )

@@ -11,7 +11,7 @@ from openai import OpenAI
 class ModelConfig:
     """Configuration for the AI model."""
 
-    base_url: str = "http://localhost:8000/v1"
+    base_url: str = "http://10.10.220.19:31996/v1"
     api_key: str = "EMPTY"
     model_name: str = "autoglm-phone-9b"
     max_tokens: int = 3000

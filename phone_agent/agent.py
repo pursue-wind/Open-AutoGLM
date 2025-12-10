@@ -51,7 +51,7 @@ class PhoneAgent:
         >>> from phone_agent import PhoneAgent
         >>> from phone_agent.model import ModelConfig
         >>>
-        >>> model_config = ModelConfig(base_url="http://localhost:8000/v1")
+        >>> model_config = ModelConfig(base_url="http://10.10.220.19:31996/v1")
         >>> agent = PhoneAgent(model_config)
         >>> agent.run("Open WeChat and send a message to John")
     """
