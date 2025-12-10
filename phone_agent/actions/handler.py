@@ -9,6 +9,8 @@ from phone_agent.adb import (
     clear_text,
     detect_and_set_adb_keyboard,
     double_tap,
+    get_display_insets,
+    get_device_resolution,
     home,
     launch_app,
     long_press,
@@ -49,6 +51,8 @@ class ActionHandler:
         self.device_id = device_id
         self.confirmation_callback = confirmation_callback or self._default_confirmation
         self.takeover_callback = takeover_callback or self._default_takeover
+        self._device_resolution: tuple[int, int] | None = None
+        self._display_insets: dict[str, int] | None = None
 
     def execute(
         self, action: dict[str, Any], screen_width: int, screen_height: int
@@ -121,7 +125,120 @@ class ActionHandler:
         """Convert relative coordinates (0-1000) to absolute pixels."""
         x = int(element[0] / 1000 * screen_width)
         y = int(element[1] / 1000 * screen_height)
-        return x, y
+        return self._clamp_to_safe_area(x, y, screen_width, screen_height)
+
+    def _get_device_resolution(self) -> tuple[int, int] | None:
+        """Lazily fetch and cache the device resolution."""
+        if self._device_resolution is None:
+            self._device_resolution = get_device_resolution(self.device_id)
+        return self._device_resolution
+
+    def _get_display_insets(self) -> dict[str, int] | None:
+        """Lazily fetch and cache system bar insets."""
+        if self._display_insets is None:
+            self._display_insets = get_display_insets(self.device_id)
+        return self._display_insets
+
+    @staticmethod
+    def _align_device_resolution(
+        device_width: int, device_height: int, screenshot_width: int, screenshot_height: int
+    ) -> tuple[int, int]:
+        """
+        Align device resolution orientation to match the screenshot.
+
+        Some OEMs always report landscape sizes (width > height) via `wm size`
+        even when the screenshot is portrait, which leads to shifted taps.
+        """
+        if screenshot_width <= 0 or screenshot_height <= 0:
+            return device_width, device_height
+
+        diff_direct = abs(device_width - screenshot_width) + abs(device_height - screenshot_height)
+        diff_swapped = abs(device_width - screenshot_height) + abs(device_height - screenshot_width)
+
+        tolerance = 40  # Allow small offset from status/navigation bars
+        if diff_swapped + tolerance < diff_direct:
+            return device_height, device_width
+        return device_width, device_height
+
+    def _clamp_to_safe_area(
+        self, x: int, y: int, screenshot_width: int, screenshot_height: int
+    ) -> tuple[int, int]:
+        """
+        Clamp coordinates to the safe display area (excluding system bars).
+        """
+        insets = self._get_display_insets()
+        device_resolution = self._get_device_resolution()
+
+        if (
+            not insets
+            or not device_resolution
+            or screenshot_width <= 0
+            or screenshot_height <= 0
+        ):
+            return x, y
+
+        device_width, device_height = self._align_device_resolution(
+            device_resolution[0], device_resolution[1], screenshot_width, screenshot_height
+        )
+        if device_width <= 0 or device_height <= 0:
+            return x, y
+
+        # Convert insets from device space to screenshot space
+        scale_x = screenshot_width / device_width
+        scale_y = screenshot_height / device_height
+
+        left = int(insets.get("left", 0) * scale_x)
+        right = int(insets.get("right", 0) * scale_x)
+        top = int(insets.get("top", 0) * scale_y)
+        bottom = int(insets.get("bottom", 0) * scale_y)
+
+        safe_left = max(0, min(screenshot_width - 1, left))
+        safe_top = max(0, min(screenshot_height - 1, top))
+        safe_right = max(safe_left + 1, screenshot_width - max(0, right))
+        safe_bottom = max(safe_top + 1, screenshot_height - max(0, bottom))
+
+        clamped_x = min(max(x, safe_left), safe_right - 1)
+        clamped_y = min(max(y, safe_top), safe_bottom - 1)
+        return clamped_x, clamped_y
+
+    def _scale_to_device_coordinates(
+        self,
+        x: int,
+        y: int,
+        screenshot_width: int,
+        screenshot_height: int,
+    ) -> tuple[int, int]:
+        """
+        Scale screenshot coordinates to physical device coordinates.
+
+        This handles devices whose input coordinate space differs from
+        the screenshot resolution (e.g., tablets with 2712x1220 screens).
+        """
+        device_resolution = self._get_device_resolution()
+        if (
+            not device_resolution
+            or screenshot_width <= 0
+            or screenshot_height <= 0
+        ):
+            return x, y
+
+        device_width, device_height = device_resolution
+        device_width, device_height = self._align_device_resolution(
+            device_width, device_height, screenshot_width, screenshot_height
+        )
+        if device_width <= 0 or device_height <= 0:
+            return x, y
+
+        scale_x = device_width / screenshot_width
+        scale_y = device_height / screenshot_height
+
+        scaled_x = int(x * scale_x)
+        scaled_y = int(y * scale_y)
+
+        # Clamp to device bounds to avoid out-of-range taps
+        scaled_x = max(0, min(device_width - 1, scaled_x))
+        scaled_y = max(0, min(device_height - 1, scaled_y))
+        return scaled_x, scaled_y
 
     def _handle_launch(self, action: dict, width: int, height: int) -> ActionResult:
         """Handle app launch action."""
@@ -141,6 +258,7 @@ class ActionHandler:
             return ActionResult(False, False, "No element coordinates")
 
         x, y = self._convert_relative_to_absolute(element, width, height)
+        x, y = self._scale_to_device_coordinates(x, y, width, height)
 
         # Check for sensitive operation
         if "message" in action:
@@ -151,7 +269,7 @@ class ActionHandler:
                     message="User cancelled sensitive operation",
                 )
 
-        tap(x, y, self.device_id)
+        tap(x, y+100, self.device_id)
         return ActionResult(True, False)
 
     def _handle_type(self, action: dict, width: int, height: int) -> ActionResult:
@@ -185,6 +303,8 @@ class ActionHandler:
 
         start_x, start_y = self._convert_relative_to_absolute(start, width, height)
         end_x, end_y = self._convert_relative_to_absolute(end, width, height)
+        start_x, start_y = self._scale_to_device_coordinates(start_x, start_y, width, height)
+        end_x, end_y = self._scale_to_device_coordinates(end_x, end_y, width, height)
 
         swipe(start_x, start_y, end_x, end_y, device_id=self.device_id)
         return ActionResult(True, False)
@@ -206,6 +326,7 @@ class ActionHandler:
             return ActionResult(False, False, "No element coordinates")
 
         x, y = self._convert_relative_to_absolute(element, width, height)
+        x, y = self._scale_to_device_coordinates(x, y, width, height)
         double_tap(x, y, self.device_id)
         return ActionResult(True, False)
 
@@ -216,6 +337,7 @@ class ActionHandler:
             return ActionResult(False, False, "No element coordinates")
 
         x, y = self._convert_relative_to_absolute(element, width, height)
+        x, y = self._scale_to_device_coordinates(x, y, width, height)
         long_press(x, y, device_id=self.device_id)
         return ActionResult(True, False)
 

@@ -11,9 +11,9 @@ from openai import OpenAI
 class ModelConfig:
     """Configuration for the AI model."""
 
-    base_url: str = "http://localhost:8000/v1"
-    api_key: str = "EMPTY"
-    model_name: str = "autoglm-phone-9b"
+    base_url: str = "https://openai.pursue.pub/v1"
+    api_key: str = "sk-lMG1w_KqvtNHKxkx0MFa-Q"
+    model_name: str = "openai/autoglm-phone-9b"
     max_tokens: int = 3000
     temperature: float = 0.0
     top_p: float = 0.85

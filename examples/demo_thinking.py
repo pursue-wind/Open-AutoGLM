@@ -17,8 +17,8 @@ def main():
 
     # 配置模型
     model_config = ModelConfig(
-        base_url="http://localhost:8000/v1",
-        model_name="autoglm-phone-9b",
+        base_url="https://openai.pursue.pub/v1",
+        model_name="openai/autoglm-phone-9b",
         temperature=0.1,
     )
 

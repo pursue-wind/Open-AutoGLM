@@ -1,9 +1,8 @@
 """Device control utilities for Android automation."""
 
-import os
+import re
 import subprocess
 import time
-from typing import List, Optional, Tuple
 
 from phone_agent.config.apps import APP_PACKAGES
 
@@ -33,6 +32,83 @@ def get_current_app(device_id: str | None = None) -> str:
                     return app_name
 
     return "System Home"
+
+
+def get_device_resolution(device_id: str | None = None) -> tuple[int, int] | None:
+    """
+    Retrieve the current device resolution.
+
+    Prefers the override size (if the user changed resolution/rotation),
+    otherwise falls back to the physical panel resolution.
+    """
+    adb_prefix = _get_adb_prefix(device_id)
+
+    try:
+        result = subprocess.run(
+            adb_prefix + ["shell", "wm", "size"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except subprocess.TimeoutExpired:
+        return None
+
+    if result.returncode != 0:
+        return None
+
+    output = result.stdout + result.stderr
+    override_match = re.search(r"Override size:\s*(\d+)x(\d+)", output)
+    physical_match = re.search(r"Physical size:\s*(\d+)x(\d+)", output)
+
+    if override_match:
+        return int(override_match.group(1)), int(override_match.group(2))
+    if physical_match:
+        return int(physical_match.group(1)), int(physical_match.group(2))
+    return None
+
+
+def get_display_insets(device_id: str | None = None) -> dict[str, int] | None:
+    """
+    Retrieve stable system bar insets (status/navigation bars).
+
+    Returns a dict with left/top/right/bottom in pixels if available.
+    """
+    adb_prefix = _get_adb_prefix(device_id)
+
+    try:
+        result = subprocess.run(
+            adb_prefix + ["shell", "dumpsys", "window", "policy"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except subprocess.TimeoutExpired:
+        return None
+
+    if result.returncode != 0:
+        return None
+
+    output = result.stdout + result.stderr
+    line = next((line for line in output.splitlines() if "mStableInsets" in line), "")
+    if not line:
+        return None
+
+    # Attempt to parse different Insets representations
+    match = re.search(
+        r"mStableInsets=Insets\{(?:left|l)=(\d+),\s*(?:top|t)=(\d+),\s*(?:right|r)=(\d+),\s*(?:bottom|b)=(\d+)\}",
+        line,
+    )
+    if match:
+        left, top, right, bottom = map(int, match.groups())
+        return {"left": left, "top": top, "right": right, "bottom": bottom}
+
+    # Fallback: capture first four integers (Rect format)
+    numbers = re.findall(r"-?\d+", line)
+    if len(numbers) >= 4:
+        left, top, right, bottom = map(int, numbers[:4])
+        return {"left": left, "top": top, "right": right, "bottom": bottom}
+
+    return None
 
 
 def tap(x: int, y: int, device_id: str | None = None, delay: float = 1.0) -> None:

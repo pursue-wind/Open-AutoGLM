@@ -6,8 +6,8 @@ Usage:
     python main.py [OPTIONS]
 
 Environment Variables:
-    PHONE_AGENT_BASE_URL: Model API base URL (default: http://localhost:8000/v1)
-    PHONE_AGENT_MODEL: Model name (default: autoglm-phone-9b)
+    PHONE_AGENT_BASE_URL: Model API base URL (default: https://openai.pursue.pub/v1)
+    PHONE_AGENT_MODEL: Model name (default: openai/autoglm-phone-9b)
     PHONE_AGENT_MAX_STEPS: Maximum steps per task (default: 100)
     PHONE_AGENT_DEVICE_ID: ADB device ID for multi-device setups
 """
@@ -122,7 +122,7 @@ def check_system_requirements() -> bool:
         return False
 
     # Check 3: ADB Keyboard installed
-    print("3. Checking ADB Keyboard...", end=" ")
+    print("3.  Checking ADB Keyboard...", end=" ")
     try:
         result = subprocess.run(
             ["adb", "shell", "ime", "list", "-s"],
@@ -193,7 +193,7 @@ def check_model_api(base_url: str, model_name: str) -> bool:
         parsed = urlparse(base_url)
 
         # Create OpenAI client
-        client = OpenAI(base_url=base_url, api_key="EMPTY", timeout=10.0)
+        client = OpenAI(base_url=base_url, api_key="sk-lMG1w_KqvtNHKxkx0MFa-Q", timeout=10.0)
 
         # Try to list models (this tests connectivity)
         models_response = client.models.list()
@@ -265,7 +265,7 @@ Examples:
     python main.py
 
     # Specify model endpoint
-    python main.py --base-url http://localhost:8000/v1
+    python main.py --base-url https://openai.pursue.pub/v1
 
     # Run with specific device
     python main.py --device-id emulator-5554
@@ -288,14 +288,14 @@ Examples:
     parser.add_argument(
         "--base-url",
         type=str,
-        default=os.getenv("PHONE_AGENT_BASE_URL", "http://localhost:8000/v1"),
+        default=os.getenv("PHONE_AGENT_BASE_URL", "https://openai.pursue.pub/v1"),
         help="Model API base URL",
     )
 
     parser.add_argument(
         "--model",
         type=str,
-        default=os.getenv("PHONE_AGENT_MODEL", "autoglm-phone-9b"),
+        default=os.getenv("PHONE_AGENT_MODEL", "openai/autoglm-phone-9b"),
         help="Model name",
     )
 
